@@ -1,0 +1,34 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    # FastAPI
+    "fastapi",
+    "uvicorn",
+    "python-dotenv",
+    "python-multipart",
+    "pydantic",
+    "pydantic-settings",
+    # LangChain & LangGraph
+    "langgraph",
+    "langchain",
+    "langchain-community",
+    "langchain_google_genai",
+    "langchain_anthropic",
+    "langchain_openai",
+    # Database
+    "supabase",
+    "httpx",
+    # PDF & Document Processing
+    "PyPDF2",
+    "python-docx",
+    "pdfplumber",
+    "pdflatex",
+    "duckduckgo-search",
+    "ddgs",
+    "langchain-ollama>=1.0.0",
+]
+

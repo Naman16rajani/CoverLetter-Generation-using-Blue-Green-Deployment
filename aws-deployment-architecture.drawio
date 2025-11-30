@@ -1,0 +1,241 @@
+<mxfile host="65bd71144e">
+    <diagram name="AWS Deployment Architecture" id="aws-deployment">
+        <mxGraphModel dx="2640" dy="3698" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1200" background="#4D4D4D" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="group_source" value="Source &amp; Orchestration" style="swimlane;whiteSpace=wrap;html=1;fillColor=#E8F5E9;strokeColor=#4CAF50;fontSize=14;fontStyle=1;rounded=1;" parent="1" vertex="1">
+                    <mxGeometry x="430" y="-210" width="210" height="290" as="geometry"/>
+                </mxCell>
+                <mxCell id="source_repo" value="Source Repository" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="group_source" vertex="1">
+                    <mxGeometry x="45" y="45" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="codepipeline" value="CodePipeline" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="group_source" vertex="1">
+                    <mxGeometry x="45" y="115" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="codebuild" value="CodeBuild" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="group_source" vertex="1">
+                    <mxGeometry x="45" y="205" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="group_ecr" value="Container Registry" style="swimlane;whiteSpace=wrap;html=1;fillColor=#FFF3E0;strokeColor=#F57C00;fontSize=14;fontStyle=1;rounded=1;" parent="1" vertex="1">
+                    <mxGeometry x="100" y="-40" width="300" height="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="ecr" value="ECR Repository" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#E65100;shadow=0;gradientColor=none;fillStyle=solid;glass=0;fontColor=#000000;" parent="group_ecr" vertex="1">
+                    <mxGeometry x="90" y="40" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="image_v1" value="Image v1.0" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#E65100;" parent="group_ecr" vertex="1">
+                    <mxGeometry x="20" y="110" width="100" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="image_v2" value="Image v2.0" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#E65100;" parent="group_ecr" vertex="1">
+                    <mxGeometry x="180" y="110" width="100" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="group_lambda" value="Lambda Deployment" style="swimlane;whiteSpace=wrap;html=1;fillColor=#F3E5F5;strokeColor=#7B1FA2;fontSize=14;fontStyle=1;rounded=1;" parent="1" vertex="1">
+                    <mxGeometry x="440" y="110" width="350" height="320" as="geometry"/>
+                </mxCell>
+                <mxCell id="lambda_app" value="Lambda Application" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CE93D8;strokeColor=#6A1B9A;" parent="group_lambda" vertex="1">
+                    <mxGeometry x="115" y="40" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="lambda_v1" value="Version 1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CE93D8;strokeColor=#6A1B9A;" parent="group_lambda" vertex="1">
+                    <mxGeometry x="20" y="110" width="100" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="lambda_v2" value="Version 2" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#CE93D8;strokeColor=#6A1B9A;" parent="group_lambda" vertex="1">
+                    <mxGeometry x="230" y="110" width="100" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="lambda_alias" value="Production Alias" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#80DEEA;strokeColor=#00838F;" parent="group_lambda" vertex="1">
+                    <mxGeometry x="115" y="170" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="lambda_traffic" value="Traffic Shifting" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#80DEEA;strokeColor=#00838F;" parent="group_lambda" vertex="1">
+                    <mxGeometry x="115" y="250" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="group_ecs" value="ECS Blue-Green Deployment" style="swimlane;whiteSpace=wrap;html=1;fillColor=#E1F5FE;strokeColor=#01579B;fontSize=14;fontStyle=1;rounded=1;" parent="1" vertex="1">
+                    <mxGeometry x="1040" y="-320" width="500" height="400" as="geometry"/>
+                </mxCell>
+                <mxCell id="alb" value="Application Load Balancer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FF6B6B;strokeColor=#C62828;" parent="group_ecs" vertex="1">
+                    <mxGeometry x="190" y="40" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="listener" value="ALB Listener" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFCDD2;strokeColor=#C62828;" parent="group_ecs" vertex="1">
+                    <mxGeometry x="190" y="110" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="tg_blue" value="Target Group Blue" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="group_ecs" vertex="1">
+                    <mxGeometry x="40" y="180" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="tg_green" value="Target Group Green" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="group_ecs" vertex="1">
+                    <mxGeometry x="340" y="180" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ecs_cluster" value="ECS Cluster" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B3E5FC;strokeColor=#0277BD;" parent="group_ecs" vertex="1">
+                    <mxGeometry x="190" y="340" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ecs_blue" value="ECS Service Blue" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="group_ecs" vertex="1">
+                    <mxGeometry x="40" y="250" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="ecs_green" value="ECS Service Green" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="group_ecs" vertex="1">
+                    <mxGeometry x="340" y="250" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="tasks_blue" value="Tasks Blue" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="group_ecs" vertex="1">
+                    <mxGeometry x="40" y="320" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="tasks_green" value="Tasks Green" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="group_ecs" vertex="1">
+                    <mxGeometry x="340" y="320" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="group_codedeploy" value="CodeDeploy Management" style="swimlane;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#E65100;fontSize=14;fontStyle=1;rounded=1;" parent="1" vertex="1">
+                    <mxGeometry x="700" y="-230" width="300" height="320" as="geometry"/>
+                </mxCell>
+                <mxCell id="cd_lambda" value="CodeDeploy Lambda App" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FF9900;strokeColor=#E65100;" parent="group_codedeploy" vertex="1">
+                    <mxGeometry x="20" y="40" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="cd_ecs" value="CodeDeploy ECS App" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#81C784;strokeColor=#2E7D32;" parent="group_codedeploy" vertex="1">
+                    <mxGeometry x="160" y="70" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="deployment_group" value="Deployment Groups" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFCC80;strokeColor=#E65100;" parent="group_codedeploy" vertex="1">
+                    <mxGeometry x="90" y="160" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="traffic_config" value="Traffic Configuration" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFCC80;strokeColor=#E65100;" parent="group_codedeploy" vertex="1">
+                    <mxGeometry x="20" y="230" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="rollback_config" value="Rollback Configuration" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFCC80;strokeColor=#E65100;" parent="group_codedeploy" vertex="1">
+                    <mxGeometry x="160" y="230" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="group_monitoring" value="Health Monitoring" style="swimlane;whiteSpace=wrap;html=1;fillColor=#FFF9C4;strokeColor=#F57F17;fontSize=14;fontStyle=1;rounded=1;" parent="1" vertex="1">
+                    <mxGeometry x="1180" y="110" width="300" height="250" as="geometry"/>
+                </mxCell>
+                <mxCell id="cloudwatch" value="CloudWatch Metrics" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7DC6F;strokeColor=#F39C12;" parent="group_monitoring" vertex="1">
+                    <mxGeometry x="90" y="40" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="alarms" value="CloudWatch Alarms" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF176;strokeColor=#F57F17;" parent="group_monitoring" vertex="1">
+                    <mxGeometry x="20" y="110" width="100" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="health_checks" value="Health Checks" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF176;strokeColor=#F57F17;" parent="group_monitoring" vertex="1">
+                    <mxGeometry x="150" y="110" width="100" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="custom_metrics" value="Custom Metrics" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF176;strokeColor=#F57F17;" parent="group_monitoring" vertex="1">
+                    <mxGeometry x="85" y="180" width="130" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="group_notification" value="Notification &amp; Control" style="swimlane;whiteSpace=wrap;html=1;fillColor=#FCE4EC;strokeColor=#C2185B;fontSize=14;fontStyle=1;rounded=1;" parent="1" vertex="1">
+                    <mxGeometry x="810" y="180" width="300" height="250" as="geometry"/>
+                </mxCell>
+                <mxCell id="sns" value="SNS Topics" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F48FB1;strokeColor=#C2185B;" parent="group_notification" vertex="1">
+                    <mxGeometry x="90" y="40" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="lambda_hooks" value="Deployment Hooks" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#C2185B;" parent="group_notification" vertex="1">
+                    <mxGeometry x="20" y="110" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="approval" value="Manual Approval" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#C2185B;" parent="group_notification" vertex="1">
+                    <mxGeometry x="160" y="110" width="120" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="automation" value="Automated Actions" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#C2185B;" parent="group_notification" vertex="1">
+                    <mxGeometry x="15" y="180" width="130" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge1" style="rounded=1;" parent="1" source="source_repo" target="codepipeline" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge2" style="rounded=1;" parent="1" source="codepipeline" target="codebuild" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge3" style="rounded=1;" parent="1" source="codebuild" target="ecr" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge4" style="rounded=1;" parent="1" source="ecr" target="image_v1" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge5" style="rounded=1;" parent="1" source="ecr" target="image_v2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge6" style="rounded=1;" parent="1" source="codepipeline" target="cd_lambda" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge7" style="rounded=1;" parent="1" source="codepipeline" target="cd_ecs" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge8" style="rounded=1;labelBackgroundColor=default;fontColor=default;" parent="1" source="cd_lambda" target="lambda_app" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge9" style="rounded=1;" parent="1" source="lambda_app" target="lambda_v1" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge10" style="rounded=1;" parent="1" source="lambda_app" target="lambda_v2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge11" style="rounded=1;" parent="1" source="lambda_v1" target="lambda_alias" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge12" style="rounded=1;" parent="1" source="lambda_v2" target="lambda_alias" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge13" style="rounded=1;" parent="1" source="lambda_alias" target="lambda_traffic" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge14" style="rounded=1;" parent="1" source="cd_ecs" target="alb" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge15" style="rounded=1;" parent="1" source="alb" target="listener" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge16" style="rounded=1;" parent="1" source="listener" target="tg_blue" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge17" style="rounded=1;" parent="1" source="listener" target="tg_green" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge18" style="rounded=1;" parent="1" source="tg_blue" target="ecs_blue" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge19" style="rounded=1;" parent="1" source="tg_green" target="ecs_green" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge20" style="rounded=1;" parent="1" source="ecs_blue" target="tasks_blue" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge21" style="rounded=1;" parent="1" source="ecs_green" target="tasks_green" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge22" style="rounded=1;" parent="1" source="ecs_blue" target="ecs_cluster" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge23" style="rounded=1;" parent="1" source="ecs_green" target="ecs_cluster" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge24" style="rounded=1;" parent="1" source="cd_lambda" target="deployment_group" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge25" style="rounded=1;" parent="1" source="cd_ecs" target="deployment_group" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge26" style="rounded=1;" parent="1" source="deployment_group" target="traffic_config" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge27" style="rounded=1;" parent="1" source="deployment_group" target="rollback_config" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge28" style="rounded=1;" parent="1" source="lambda_app" target="cloudwatch" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge29" style="rounded=1;" parent="1" source="ecs_blue" target="cloudwatch" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge30" style="rounded=1;" parent="1" source="ecs_green" target="cloudwatch" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge31" style="rounded=1;" parent="1" source="cloudwatch" target="alarms" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge32" style="rounded=1;" parent="1" source="cloudwatch" target="health_checks" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge33" style="rounded=1;" parent="1" source="cloudwatch" target="custom_metrics" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge34" style="rounded=1;" parent="1" source="alarms" target="sns" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge35" style="rounded=1;" parent="1" source="sns" target="lambda_hooks" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge36" style="rounded=1;" parent="1" source="sns" target="approval" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="edge37" style="rounded=1;" parent="1" source="lambda_hooks" target="automation" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

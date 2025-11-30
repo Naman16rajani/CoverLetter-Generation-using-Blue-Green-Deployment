@@ -1,0 +1,30 @@
+fastapi
+uvicorn
+python-multipart
+pydantic
+pydantic-settings
+
+# LangChain & LangGraph
+langgraph
+langchain
+langchain-community
+langchain-google-genai
+langchain-anthropic
+langchain-openai
+langchain-ollama
+
+# PDF & Document Processing
+PyPDF2
+python-docx
+pdfplumber
+pdflatex
+
+# Database
+supabase
+
+# Utilities
+python-dotenv
+httpx
+
+# Web Search
+duckduckgo-search
