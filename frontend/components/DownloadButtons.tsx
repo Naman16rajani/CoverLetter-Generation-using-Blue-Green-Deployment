@@ -1,8 +1,7 @@
 'use client'
 
 import { jsPDF } from 'jspdf'
-import { Document, Packer, Paragraph, TextRun } from 'docx'
-import { Download, FileText, FileCode } from 'lucide-react'
+import { Download, FileCode } from 'lucide-react'
 import { useState } from 'react'
 
 interface DownloadButtonsProps {
@@ -11,14 +10,14 @@ interface DownloadButtonsProps {
 }
 
 export default function DownloadButtons({ coverLetterText, fileName = 'cover_letter' }: DownloadButtonsProps) {
-  const [downloading, setDownloading] = useState<'pdf' | 'docx' | 'tex' | null>(null)
+  const [downloading, setDownloading] = useState<'pdf' | 'tex' | null>(null)
 
   // Check if content is LaTeX
   const isLatex = coverLetterText.includes('\\documentclass') || 
                   coverLetterText.includes('\\begin{') ||
                   coverLetterText.includes('\\end{')
 
-  // Extract plain text from LaTeX for PDF/DOCX
+  // Extract plain text from LaTeX for PDF
   const getPlainText = (latex: string) => {
     if (!isLatex) return latex
     
@@ -46,55 +45,49 @@ export default function DownloadButtons({ coverLetterText, fileName = 'cover_let
   const downloadAsPDF = async () => {
     setDownloading('pdf')
     try {
-      const doc = new jsPDF()
-      const plainText = getPlainText(coverLetterText)
-      
-      // Set font and styling
-      doc.setFont('helvetica')
-      doc.setFontSize(11)
-      
-      // Split text into lines and add to PDF
-      const lines = doc.splitTextToSize(plainText, 170)
-      doc.text(lines, 20, 20)
-      
-      // Save PDF
-      doc.save(`${fileName}.pdf`)
+      // If it's LaTeX code, we should use the backend API to generate PDF
+      if (isLatex) {
+        const response = await fetch('/api/latex/to-pdf', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            latexCode: coverLetterText,
+            filename: fileName,
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error('PDF generation failed');
+        }
+
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${fileName}.pdf`;
+        link.click();
+        window.URL.revokeObjectURL(url);
+      } else {
+        // Fallback for plain text using jsPDF
+        const doc = new jsPDF()
+        const plainText = getPlainText(coverLetterText)
+        
+        // Set font and styling
+        doc.setFont('helvetica')
+        doc.setFontSize(11)
+        
+        // Split text into lines and add to PDF
+        const lines = doc.splitTextToSize(plainText, 170)
+        doc.text(lines, 20, 20)
+        
+        // Save PDF
+        doc.save(`${fileName}.pdf`)
+      }
     } catch (error) {
       console.error('Error generating PDF:', error)
-    } finally {
-      setDownloading(null)
-    }
-  }
-
-  const downloadAsDOCX = async () => {
-    setDownloading('docx')
-    try {
-      const plainText = getPlainText(coverLetterText)
-      // Split text into paragraphs
-      const paragraphs = plainText.split('\n').filter(line => line.trim())
-      
-      const doc = new Document({
-        sections: [{
-          properties: {},
-          children: paragraphs.map(text => 
-            new Paragraph({
-              children: [new TextRun(text)],
-              spacing: { after: 200 },
-            })
-          ),
-        }],
-      })
-      
-      // Generate and download
-      const blob = await Packer.toBlob(doc)
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `${fileName}.docx`
-      link.click()
-      window.URL.revokeObjectURL(url)
-    } catch (error) {
-      console.error('Error generating DOCX:', error)
+      alert('Failed to generate PDF. Please try again.')
     } finally {
       setDownloading(null)
     }
@@ -154,24 +147,6 @@ export default function DownloadButtons({ coverLetterText, fileName = 'cover_let
           <>
             <Download className="w-5 h-5" />
             <span>Download PDF</span>
-          </>
-        )}
-      </button>
-
-      <button
-        onClick={downloadAsDOCX}
-        disabled={downloading !== null}
-        className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white font-semibold rounded-xl shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/30 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {downloading === 'docx' ? (
-          <>
-            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-            <span>Generating...</span>
-          </>
-        ) : (
-          <>
-            <FileText className="w-5 h-5" />
-            <span>Download DOCX</span>
           </>
         )}
       </button>

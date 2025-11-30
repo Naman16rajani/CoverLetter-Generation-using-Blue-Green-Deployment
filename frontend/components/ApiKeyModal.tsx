@@ -2,18 +2,20 @@
 
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Key, Save, Shield } from 'lucide-react'
+import { X, Key, Save, Shield, Trash2 } from 'lucide-react'
 import { LLMProvider } from '@/lib/types'
 
 interface ApiKeyModalProps {
   isOpen: boolean
   onClose: () => void
   onSave: (provider: LLMProvider, apiKey: string) => void
+  onRemoveApiKey?: (provider: LLMProvider) => void
   currentProvider?: LLMProvider
   existingKeys?: {
     google: boolean
     claude: boolean
     openai: boolean
+    ollama: boolean
   }
 }
 
@@ -45,9 +47,18 @@ const providerConfig = {
     textColor: 'text-emerald-700',
     description: 'OpenAI GPT API'
   },
+  ollama: { 
+    name: 'Ollama', 
+    color: 'from-purple-500 to-pink-500', 
+    bgColor: 'bg-purple-50', 
+    borderColor: 'border-purple-200',
+    activeBorder: 'border-purple-500',
+    textColor: 'text-purple-700',
+    description: 'Local Ollama API'
+  },
 }
 
-export default function ApiKeyModal({ isOpen, onClose, onSave, currentProvider = 'google', existingKeys }: ApiKeyModalProps) {
+export default function ApiKeyModal({ isOpen, onClose, onSave, onRemoveApiKey, currentProvider = 'google', existingKeys }: ApiKeyModalProps) {
   const [provider, setProvider] = useState<LLMProvider>(currentProvider)
   const [apiKey, setApiKey] = useState('')
   const [saving, setSaving] = useState(false)
@@ -116,33 +127,48 @@ export default function ApiKeyModal({ isOpen, onClose, onSave, currentProvider =
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-3">
                   Select Provider
                 </label>
-                <div className="grid grid-cols-3 gap-3">
-                  {(['google', 'claude', 'openai'] as LLMProvider[]).map((p) => {
+                <div className="grid grid-cols-2 gap-3">
+                  {(['google', 'claude', 'openai', 'ollama'] as LLMProvider[]).map((p) => {
                     const pConfig = providerConfig[p]
                     const isSelected = provider === p
                     const hasKey = existingKeys?.[p]
                     
                     return (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() => setProvider(p)}
-                        className={`
-                          relative flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 font-medium text-sm transition-all duration-200
-                          ${isSelected
-                            ? `${pConfig.bgColor} dark:bg-opacity-20 ${pConfig.activeBorder} ${pConfig.textColor}`
-                            : 'border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-700'
-                          }
-                        `}
-                      >
-                        {hasKey && (
-                          <span className="absolute top-2 right-2 flex h-2.5 w-2.5">
-                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
-                          </span>
+                      <div key={p} className="relative group">
+                        <button
+                          type="button"
+                          onClick={() => setProvider(p)}
+                          className={`
+                            w-full relative flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 font-medium text-sm transition-all duration-200
+                            ${isSelected
+                              ? `${pConfig.bgColor} dark:bg-opacity-20 ${pConfig.activeBorder} ${pConfig.textColor}`
+                              : 'border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-500 hover:bg-slate-50 dark:hover:bg-slate-700'
+                            }
+                          `}
+                        >
+                          {hasKey && (
+                            <span className="absolute top-2 right-2 flex h-2.5 w-2.5">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
+                            </span>
+                          )}
+                          <span className="font-semibold">{pConfig.name}</span>
+                        </button>
+                        
+                        {/* Delete Button */}
+                        {hasKey && onRemoveApiKey && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onRemoveApiKey(p)
+                            }}
+                            className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity z-10"
+                            title={`Remove ${pConfig.name} API key`}
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
                         )}
-                        <span className="font-semibold">{pConfig.name}</span>
-                      </button>
+                      </div>
                     )
                   })}
                 </div>

@@ -63,12 +63,6 @@ export const api = {
     chatSession: string,
     userMessage: string,
     llmProvider: LLMProvider,
-    apiKeys: {
-      google?: string
-      claude?: string
-      openai?: string
-      ollama?: string
-    },
     latexTemplate?: string,
     llmModel?: string
   ): Promise<ChatResponse> {
@@ -82,10 +76,6 @@ export const api = {
         user_message: userMessage,
         llm_provider: llmProvider,
         llm_model: llmModel,
-        api_key_google: apiKeys.google,
-        api_key_claude: apiKeys.claude,
-        api_key_openai: apiKeys.openai,
-        api_key_ollama: apiKeys.ollama,
         latex_template: latexTemplate,
       }),
     })
@@ -281,27 +271,27 @@ export const api = {
     return response.json()
   },
 
-  // LaTeX compilation endpoints
+  // LaTeX compilation endpoints (using Next.js API routes with latex-online service)
   async compileLaTeX(latexCode: string): Promise<LaTeXCompileResponse> {
-    const response = await fetch(`${API_URL}/api/latex/compile`, {
+    const response = await fetch('/api/latex/compile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ latex_code: latexCode }),
+      body: JSON.stringify({ latexCode }),
     })
     
     if (!response.ok) {
       const error = await response.json()
-      throw new Error(error.detail || 'Failed to compile LaTeX')
+      throw new Error(error.error || 'Failed to compile LaTeX')
     }
     
     return response.json()
   },
 
   async validateLaTeX(latexCode: string): Promise<{ is_valid: boolean; error?: string }> {
-    const response = await fetch(`${API_URL}/api/latex/validate`, {
+    const response = await fetch('/api/latex/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ latex_code: latexCode }),
+      body: JSON.stringify({ latexCode }),
     })
     
     if (!response.ok) {

@@ -23,6 +23,7 @@ export default function HomePage() {
     google: false,
     claude: false,
     openai: false,
+    ollama: false,
   })
 
   useEffect(() => {
@@ -70,6 +71,7 @@ export default function HomePage() {
         google: userData.has_google_key,
         claude: userData.has_claude_key,
         openai: userData.has_openai_key,
+        ollama: userData.has_ollama_key,
       })
     } catch (error) {
       console.error('Error checking API keys:', error)
@@ -101,12 +103,25 @@ export default function HomePage() {
   const handleApiKeySave = async (provider: LLMProvider, apiKey: string) => {
     try {
       await api.updateApiKeys(userName, {
-        [provider === 'google' ? 'google' : provider === 'claude' ? 'claude' : 'openai']: apiKey
+        [provider]: apiKey
       })
       checkApiKeys(userName)
     } catch (error) {
       console.error('Error saving API key:', error)
       alert('Failed to save API key. Please try again.')
+    }
+  }
+
+  const handleRemoveApiKey = async (provider: LLMProvider) => {
+    try {
+      await api.removeApiKey(userName, provider)
+      setApiKeys((prev) => ({
+        ...prev,
+        [provider]: false
+      }))
+    } catch (error) {
+      console.error('Error removing API key:', error)
+      alert('Failed to remove API key. Please try again.')
     }
   }
 
@@ -161,7 +176,7 @@ export default function HomePage() {
             >
               <Key className="w-4 h-4 text-slate-600 dark:text-slate-300" />
               <span className="text-sm font-medium text-slate-700 dark:text-slate-200">API Keys</span>
-              {(apiKeys.google || apiKeys.claude || apiKeys.openai) && (
+              {(apiKeys.google || apiKeys.claude || apiKeys.openai || apiKeys.ollama) && (
                 <span className="relative flex h-2.5 w-2.5">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
@@ -338,6 +353,7 @@ export default function HomePage() {
         isOpen={showApiModal}
         onClose={() => setShowApiModal(false)}
         onSave={handleApiKeySave}
+        onRemoveApiKey={handleRemoveApiKey}
         existingKeys={apiKeys}
       />
     </div>

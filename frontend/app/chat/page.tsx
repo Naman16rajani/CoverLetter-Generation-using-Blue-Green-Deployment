@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Send, ArrowLeft, Sparkles, Trash2, FileText, Clock, MessageSquare, ChevronRight, ChevronDown, Settings2, RotateCcw, Cpu, Save, Check } from 'lucide-react'
 import ChatMessage from '@/components/ChatMessage'
 import LaTeXEditor from '@/components/LaTeXEditor'
 import ThemeToggle from '@/components/ThemeToggle'
+import ModelProviderButtons from '@/components/ModelProviderButtons'
 import { api } from '@/lib/api'
 import { Resume, ChatMessage as ChatMsg, LLMProvider, ModelInfo, UserResponse } from '@/lib/types'
 import { extractCoverLetter, formatDate } from '@/lib/utils'
@@ -59,7 +60,7 @@ interface ChatSession {
   resume_id: string
 }
 
-export default function ChatPage() {
+function ChatPageContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const resumeId = searchParams.get('resume_id')
@@ -154,6 +155,7 @@ export default function ChatPage() {
         google: userData.has_google_key,
         claude: userData.has_claude_key,
         openai: userData.has_openai_key,
+        ollama: userData.has_ollama_key,
       }
       setApiKeys(keys)
 
@@ -169,6 +171,8 @@ export default function ChatPage() {
         setLlmProvider('claude')
       } else if (userData.has_openai_key) {
         setLlmProvider('openai')
+      } else if (userData.has_ollama_key) {
+        setLlmProvider('ollama')
       }
     } catch (error) {
       console.error('Error loading API keys:', error)
@@ -260,7 +264,6 @@ export default function ChatPage() {
         currentSession,
         userMessage,
         llmProvider,
-        {},
         latexTemplate || undefined,
         selectedModel || undefined
       )
@@ -337,7 +340,7 @@ export default function ChatPage() {
       const errorMsg: ChatMsg = {
         chat_id: uuidv4(),
         user_name: userName,
-        resume_id: resumeId,
+        resume_id: resumeId || '',
         user_message: '',
         ai_output: `❌ Failed to load chat session.\n\n**Error Details:** ${error.message || 'Unable to load messages from this session'}\n\nPlease try selecting a different session or contact support if the problem persists.`,
         chat_session: sessionId,
@@ -381,12 +384,6 @@ export default function ChatPage() {
       console.error('Error deleting session:', error)
       alert('Failed to delete chat session. Please try again.')
     }
-  }
-
-  const providerConfig = {
-    google: { name: 'Gemini', color: 'from-blue-500 to-cyan-500', bgColor: 'bg-blue-50', borderColor: 'border-blue-200', textColor: 'text-blue-700' },
-    claude: { name: 'Claude', color: 'from-orange-500 to-amber-500', bgColor: 'bg-orange-50', borderColor: 'border-orange-200', textColor: 'text-orange-700' },
-    openai: { name: 'OpenAI', color: 'from-emerald-500 to-green-500', bgColor: 'bg-emerald-50', borderColor: 'border-emerald-200', textColor: 'text-emerald-700' },
   }
 
   return (
@@ -512,50 +509,13 @@ export default function ChatPage() {
             
             {/* LLM Provider Cards */}
             <div className="flex gap-3 items-center">
-              {(['google', 'claude', 'openai'] as LLMProvider[]).map((provider) => {
-                const config = providerConfig[provider]
-                const isActive = llmProvider === provider
-                const hasKey = apiKeys[provider]
-                
-                return (
-                  <div key={provider} className="relative group">
-                    <button
-                      onClick={() => hasKey && setLlmProvider(provider)}
-                      disabled={!hasKey}
-                      className={`
-                        relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 border-2
-                        ${isActive && hasKey
-                          ? `${config.bgColor} ${config.borderColor} ${config.textColor} shadow-md`
-                          : hasKey
-                            ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
-                            : 'bg-slate-50 border-slate-100 text-slate-400 cursor-not-allowed opacity-60'
-                        }
-                      `}
-                    >
-                      {hasKey && (
-                        <span className="relative flex h-2.5 w-2.5">
-                          <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${isActive ? 'bg-green-400' : 'bg-green-300'}`}></span>
-                          <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${isActive ? 'bg-green-500' : 'bg-green-400'}`}></span>
-                        </span>
-                      )}
-                      <span>{config.name}</span>
-                    </button>
-                    
-                    {hasKey && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleRemoveApiKey(provider)
-                        }}
-                        className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
-                        title={`Remove ${config.name} API key`}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
+              <ModelProviderButtons
+                activeProvider={llmProvider}
+                apiKeys={apiKeys}
+                onProviderChange={setLlmProvider}
+                onRemoveApiKey={handleRemoveApiKey}
+                showDeleteButtons={true}
+              />
 
               {/* Model Selector */}
               {availableModels.length > 0 && (
@@ -769,5 +729,24 @@ export default function ChatPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+// Wrap in Suspense to handle useSearchParams
+export default function ChatPage() {
+  return (
+    <Suspense fallback={
+      <div className="h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-violet-50/30 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800">
+        <div className="text-center">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-r from-violet-500 to-purple-600 flex items-center justify-center mx-auto mb-4 shadow-2xl">
+            <Sparkles className="w-8 h-8 text-white" />
+          </div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-violet-600 mx-auto"></div>
+          <p className="mt-4 text-slate-600 dark:text-slate-400">Loading chat...</p>
+        </div>
+      </div>
+    }>
+      <ChatPageContent />
+    </Suspense>
   )
 }

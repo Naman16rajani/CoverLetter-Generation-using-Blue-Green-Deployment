@@ -652,7 +652,7 @@ Here's your completed cover letter in LaTeX format:
 {final_latex}
 /coverletter-ends
 
-You can download this as a PDF or DOCX, or copy the LaTeX code directly."""
+You can download this as a PDF, or copy the LaTeX code directly."""
 
         messages = list(state.get("messages", []))
         messages.append(AIMessage(content=output_message))

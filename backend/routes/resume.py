@@ -2,7 +2,6 @@ from fastapi import APIRouter, HTTPException
 from models import ResumeUploadRequest, ResumeUploadResponse
 from services.supabase_client import supabase_client
 from services.pdf_extractor import extract_text_from_pdf
-from services.docx_extractor import extract_text_from_docx
 import base64
 import uuid
 from datetime import datetime
@@ -16,7 +15,7 @@ async def upload_resume(request: ResumeUploadRequest):
     Upload and process a resume file
 
     1. Decode base64 file content
-    2. Extract text from PDF or DOCX
+    2. Extract text from PDF
     3. Save to Supabase storage
     4. Store metadata and text in database
     """
@@ -29,12 +28,10 @@ async def upload_resume(request: ResumeUploadRequest):
 
         if file_extension == "pdf":
             resume_text = extract_text_from_pdf(file_content)
-        elif file_extension in ["docx", "doc"]:
-            resume_text = extract_text_from_docx(file_content)
         else:
             raise HTTPException(
                 status_code=400,
-                detail="Unsupported file format. Please upload PDF or DOCX.",
+                detail="Unsupported file format. Please upload PDF.",
             )
 
         # Generate unique resume ID

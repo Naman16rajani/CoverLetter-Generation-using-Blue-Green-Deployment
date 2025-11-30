@@ -15,7 +15,7 @@ langchain-ollama
 
 # PDF & Document Processing
 PyPDF2
-python-docx
+
 pdfplumber
 pdflatex
 

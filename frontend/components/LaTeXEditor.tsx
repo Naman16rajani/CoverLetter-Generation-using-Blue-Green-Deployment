@@ -17,7 +17,6 @@ export default function LaTeXEditor({ initialCode, pdfBase64: initialPdf, onCode
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null)
   const [isCompiling, setIsCompiling] = useState(false)
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false)
-  const [isDownloadingDocx, setIsDownloadingDocx] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isValid, setIsValid] = useState(true)
   const [viewMode, setViewMode] = useState<'pdf' | 'code' | 'split'>('pdf')
@@ -110,29 +109,6 @@ export default function LaTeXEditor({ initialCode, pdfBase64: initialPdf, onCode
       }
     } finally {
       setIsDownloadingPdf(false)
-    }
-  }
-
-  // Download DOCX using Next.js API route (pandoc conversion)
-  const handleDownloadDOCX = async () => {
-    if (!code) return
-    
-    setIsDownloadingDocx(true)
-    setError(null)
-    
-    try {
-      const blob = await api.convertLatexToDocx(code, 'cover_letter')
-      const url = window.URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'cover_letter.docx'
-      link.click()
-      window.URL.revokeObjectURL(url)
-    } catch (err) {
-      console.error('DOCX download error:', err)
-      setError(err instanceof Error ? err.message : 'Failed to generate DOCX')
-    } finally {
-      setIsDownloadingDocx(false)
     }
   }
 
@@ -239,23 +215,6 @@ export default function LaTeXEditor({ initialCode, pdfBase64: initialPdf, onCode
                 <>
                   <Download className="w-4 h-4" />
                   PDF
-                </>
-              )}
-            </button>
-            <button
-              onClick={handleDownloadDOCX}
-              disabled={isDownloadingDocx || !code}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isDownloadingDocx ? (
-                <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                  <span>Converting...</span>
-                </>
-              ) : (
-                <>
-                  <FileText className="w-4 h-4" />
-                  DOCX
                 </>
               )}
             </button>

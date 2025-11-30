@@ -44,6 +44,7 @@ async def send_message(request: ChatMessageRequest):
     4. Saves the message and response to database
     5. Returns the AI response with cover letter (if generated)
     """
+    logger.info(f"Request received: {request.model_dump()}")
     logger.info(
         f"Starting message processing for user: {request.user_name}, resume_id: {request.resume_id}, session: {request.chat_session}"
     )
@@ -70,7 +71,7 @@ async def send_message(request: ChatMessageRequest):
         # Get user API keys from database
         user_response = (
             supabase_client.table("user")
-            .select("api_key_google, api_key_claude, api_key_openai")
+            .select("api_key_google, api_key_claude, api_key_openai, api_key_ollama")
             .eq("user_name", request.user_name)
             .single()
             .execute()
@@ -84,9 +85,10 @@ async def send_message(request: ChatMessageRequest):
         api_key_google = user_response.data.get("api_key_google")
         api_key_claude = user_response.data.get("api_key_claude")
         api_key_openai = user_response.data.get("api_key_openai")
+        api_key_ollama = user_response.data.get("api_key_ollama")
 
         logger.info(
-            f"API keys retrieved - Google: {bool(api_key_google)}, Claude: {bool(api_key_claude)}, OpenAI: {bool(api_key_openai)}"
+            f"API keys retrieved - Google: {bool(api_key_google)}, Claude: {bool(api_key_claude)}, OpenAI: {bool(api_key_openai)}, Ollama: {bool(api_key_ollama)}"
         )
 
         # Validate that the selected LLM provider has an API key
@@ -107,6 +109,12 @@ async def send_message(request: ChatMessageRequest):
             raise HTTPException(
                 status_code=400,
                 detail="OpenAI API key is required but not configured. Please add your OpenAI API key.",
+            )
+        elif request.llm_provider == "ollama" and not api_key_ollama:
+            logger.error("Ollama API key required but not found in database")
+            raise HTTPException(
+                status_code=400,
+                detail="Ollama API key is required but not configured. Please add your Ollama API key.",
             )
 
         logger.info("Step 2: Getting chat history for session")
@@ -155,6 +163,7 @@ async def send_message(request: ChatMessageRequest):
             "api_key_google": api_key_google,
             "api_key_claude": api_key_claude,
             "api_key_openai": api_key_openai,
+            "api_key_ollama": api_key_ollama,
             "needs_more_info": False,
             "cover_letter_generated": False,
             # Multi-agent fields

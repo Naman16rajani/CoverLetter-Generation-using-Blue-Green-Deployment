@@ -31,8 +31,6 @@ export default function ResumeUploader({ onUpload, isUploading = false }: Resume
     onDrop,
     accept: {
       'application/pdf': ['.pdf'],
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
-      'application/msword': ['.doc'],
     },
     multiple: false,
     disabled: isUploading,
@@ -106,8 +104,6 @@ export default function ResumeUploader({ onUpload, isUploading = false }: Resume
               </p>
               <div className="flex items-center justify-center gap-2 mt-2">
                 <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-700 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300">PDF</span>
-                <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-700 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300">DOC</span>
-                <span className="px-2.5 py-1 bg-slate-100 dark:bg-slate-700 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300">DOCX</span>
               </div>
             </div>
           )}
