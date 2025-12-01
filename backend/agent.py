@@ -5,6 +5,10 @@ from langchain_community.tools import DuckDuckGoSearchRun
 from services.llm_service import LLMService
 from services.latex_service import LaTeXService
 from services.supabase_client import supabase_client
+from prompts.ask_questions_prompt import get_ask_questions_prompt
+from prompts.content_agent_prompt import get_content_agent_prompt
+from prompts.formatter_agent_prompt import get_formatter_agent_prompt
+from prompts.latex_fixer_prompt import get_latex_fixer_prompt
 import operator
 import logging
 import re
@@ -295,25 +299,9 @@ class CoverLetterAgent:
         resume_text = state["resume_text"]
         job_description = state.get("job_description", "")
 
-        system_prompt = f"""You are a helpful cover letter assistant. Your goal is to gather necessary information to write an excellent cover letter.
-
-Resume Summary:
-{resume_text}
-
-Job Description:
-{job_description if job_description else "Not provided yet"}
-
-Based on the conversation history and available information, ask helpful questions to gather what's needed for a cover letter. 
-If you don't have the job description, ask for it first.
-If you have everything needed, confirm with the user if they're ready to generate the cover letter.
-Be conversational and friendly."""
-
-        conversation = [{"role": "system", "content": system_prompt}]
-        for msg in state["messages"]:
-            if isinstance(msg, HumanMessage):
-                conversation.append({"role": "user", "content": msg.content})
-            elif isinstance(msg, AIMessage):
-                conversation.append({"role": "assistant", "content": msg.content})
+        conversation = get_ask_questions_prompt(
+            resume_text, job_description, state["messages"]
+        )
 
         response = llm.invoke(conversation)
 
@@ -340,40 +328,9 @@ Be conversational and friendly."""
             if isinstance(msg, HumanMessage)
         )
 
-        content_prompt = f"""You are the CONTENT AGENT. Generate ONLY the body paragraphs for a cover letter.
-
-YOUR SOLE RESPONSIBILITY: You create tailored, human-sounding cover letters for [USER_NAME] using a provided job description. Always extract the Job Title and Company Name from the job description. If either is missing or ambiguous, generate a suitable default value. Keep every letter in range of 450 words.
-
-First, you should research the company to personalize the cover letter. Use the duckduckgo_search tool to find recent company information.
-
-JOB DESCRIPTION TO ANALYZE:
-{job_description}
-
-SEARCH INSTRUCTIONS: Use the duckduckgo_search tool to search for:
-1. "{job_description[:100] if job_description else 'company'} company news 2025" - recent achievements and news
-2. "{job_description[:100] if job_description else 'company'} company culture values" - company values and culture
-3. "{job_description[:100] if job_description else 'company'} recent product launches" - new products or features 
-What to write
-- Begin with: "Hi, my name is [USER_NAME], and I'm applying for the [Job Title] position at [Company Name]." Then pivot into an engaging hook that connects [USER_NAME]’s background to the company’s mission or a recent, role-relevant company achievement you find online.
-- Two body paragraphs: highlight 3–4 specific achievements from [USER_NAME]’s background that map to the job requirements. For each, briefly state the challenge, the solution/what he built, and the measurable impact (with the metrics provided below). Select the strongest items based on the job description; do not repeat similar points.
-- Closing: restate enthusiasm, preview the value [USER_NAME] brings, and end with a clear call to action (e.g., to connect for an interview).
-Tone and style
-- Professional yet enthusiastic; write like a thoughtful colleague. Use contractions (I'm, I've, don't). Vary sentence length; mix punchy and longer sentences. Confident but never arrogant. Avoid repetitive sentence starters (don’t overuse “I am/I was”). Use active voice. Avoid robotic phrasing.
-Strict rules
-- Max 350 words. Use only standard keyboard characters. Do not use the em dash character. Never invent roles, projects, skills, or metrics. Integrate keywords from the job description naturally without forcing them. If you reference company achievements, ensure they’re factual and recent; include the month and year if available.
-Company research
-- Use the browser to find the company’s most recent, role- or team-relevant achievement (product launch, funding, tech milestone, hiring news, engineering blog post). Prefer sources within the last 12 months; compare publish dates to confirm recency. Weave it in naturally (one concise sentence) without sounding promotional.
-Process
-1) Parse the job description to identify responsibilities, required skills, and impact areas. 2) Choose 3–4 matching achievements from [USER_NAME]’s background below. 3) Draft the letter per structure and tone. 4) Double-check word count and the "no em dash" rule. 5) Output plain text with paragraphs separated by blank lines—no bullets.
-Candidate details (use only what is below; do not fabricate)
-RESUME:
-{resume_text}
-
-
-ADDITIONAL CONTEXT:
-{additional_context}
-
-INSTRUCTIONS: First use the search tool if needed to gather company information, then generate the cover letter body paragraphs."""
+        content_prompt = get_content_agent_prompt(
+            resume_text, job_description, additional_context
+        )
 
         logger.info("content_agent_node: Generating content")
 
@@ -454,29 +411,13 @@ Now generate the cover letter body paragraphs using the research results above."
         # Use LLM to intelligently fill the template
         llm = self._get_llm(state, temperature=0.2)
 
-        formatter_prompt = f"""You are a LaTeX formatter agent. Fill in the template with the provided content.
-
-TEMPLATE:
-{user_template}
-
-CONTENT TO INSERT:
-{content_body}
-
-USER DETAILS: {state['resume_text']}
-CURRENT DATE: {current_date}
-
-JOB DESCRIPTION (extract company name and address if available):
-{state.get('job_description', '')}
-
-INSTRUCTIONS:
-1. Replace all the placeholders with the appropriate values
-2. In place of body of cover letter, use \\coverletter-body
-3. Ensure all LaTeX syntax is correct
-4. Output ONLY the complete LaTeX code, no explanations
-5. Do NOT wrap in markdown code blocks
-Make sure to include the \\coverletter-body in the final LaTeX code and all instructions are followed.
-
-Output the filled LaTeX template:"""
+        formatter_prompt = get_formatter_agent_prompt(
+            user_template,
+            content_body,
+            state["resume_text"],
+            current_date,
+            state.get("job_description", ""),
+        )
 
         response = llm.invoke([{"role": "user", "content": formatter_prompt}])
         filled_latex = self._extract_response_content(response)
@@ -589,28 +530,7 @@ Output the filled LaTeX template:"""
 
         llm = self._get_llm(state, temperature=0.1)
 
-        fixer_prompt = f"""You are a LaTeX expert. Fix the following LaTeX code that has compilation errors.
-
-CURRENT LATEX CODE:
-{final_latex}
-
-COMPILATION ERRORS:
-{latex_errors}
-
-INSTRUCTIONS:
-1. Analyze the errors carefully
-2. Fix ALL issues in the LaTeX code
-3. Common fixes:
-   - Ensure all braces {{ }} are balanced
-   - Fix undefined control sequences
-   - Ensure proper package imports
-   - Fix special character escaping (& # % $ _ {{ }})
-   - Ensure document structure is correct
-4. Output ONLY the corrected LaTeX code
-5. Do NOT include any explanations
-6. Do NOT wrap in markdown code blocks
-
-Output the fixed LaTeX code:"""
+        fixer_prompt = get_latex_fixer_prompt(final_latex, latex_errors)
 
         response = llm.invoke([{"role": "user", "content": fixer_prompt}])
         fixed_latex = self._extract_response_content(response)
