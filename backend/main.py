@@ -1,11 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routes import resume, chat, user, latex
-import os
-from dotenv import load_dotenv
-import uvicorn
+from config import settings
+# from dotenv import load_dotenv
+# import uvicorn
 
-load_dotenv()
 
 app = FastAPI(
     title="Cover Letter Generator API",
@@ -14,7 +13,7 @@ app = FastAPI(
 )
 
 # CORS configuration
-frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000")
+frontend_url = settings.FRONTEND_URL
 
 app.add_middleware(
     CORSMiddleware,
@@ -47,6 +46,6 @@ async def health_check():
     return {"status": "healthy"}
 
 
-if __name__ == "__main__":
+# if __name__ == "__main__":
 
-    uvicorn.run(app, host="0.0.0.0", port=8000, reload=True)
+#     uvicorn.run(app, host="0.0.0.0", port=8000, reload=True)

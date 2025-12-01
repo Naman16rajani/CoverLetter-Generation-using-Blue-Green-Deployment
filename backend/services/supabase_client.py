@@ -1,8 +1,6 @@
-import os
 from supabase import create_client, Client
-from dotenv import load_dotenv
+from config import settings
 
-load_dotenv()
 
 
 class SupabaseService:
@@ -14,8 +12,8 @@ class SupabaseService:
     def get_client(cls) -> Client:
         """Get or create Supabase client instance"""
         if cls._instance is None:
-            url = os.getenv("SUPABASE_URL")
-            service_key = os.getenv("SUPABASE_SERVICE_KEY")
+            url = settings.SUPABASE_URL
+            service_key = settings.SUPABASE_SERVICE_KEY
 
             if not url or not service_key:
                 raise ValueError(
