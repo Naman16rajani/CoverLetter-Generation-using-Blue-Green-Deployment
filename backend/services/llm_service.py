@@ -3,11 +3,12 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_anthropic import ChatAnthropic
 from langchain_openai import ChatOpenAI
 from langchain_ollama import ChatOllama
+from pydantic import SecretStr
 import httpx
 import logging
 
 logger = logging.getLogger(__name__)
-
+# logging.basicConfig(level=logging.INFO,filename="llm_service.log",filemode='a',format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 # Model configurations for each provider
 MODEL_CONFIGS: Dict[str, List[Dict[str, str]]] = {
     "google": [
@@ -146,7 +147,7 @@ class LLMService:
             Default model ID
         """
         return DEFAULT_MODELS.get(provider, "")
-
+    
     @staticmethod
     def get_llm(
         provider: str,
@@ -206,9 +207,12 @@ class LLMService:
 
             try:
                 llm = ChatAnthropic(
-                    model=model_id,
-                    anthropic_api_key=api_key_claude,
+                    model_name=model_id,
+                    api_key=SecretStr(api_key_claude),
                     temperature=temperature,
+                    timeout=120,
+                    max_retries=2,
+                    stop=None,
                 )
                 logger.info("LLMService: Claude initialized successfully")
                 return llm
@@ -258,3 +262,4 @@ class LLMService:
         else:
             logger.error(f"LLMService: Unsupported provider: {provider}")
             raise ValueError(f"Unsupported provider: {provider}")
+

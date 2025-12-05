@@ -12,7 +12,11 @@ export async function POST(request: Request) {
     }
 
     // Call the latex-online service to compile
-    const latexOnlineUrl = `http://latex-online:2700/compile?text=${encodeURIComponent(latexCode)}`;
+    const latexOnlineUrl = `${process.env.LATEX_ONLINE_URL}/compile?text=${encodeURIComponent(
+      latexCode
+    )}`;
+
+    // const latexOnlineUrl = `http://latex-online:2700/compile?text=${encodeURIComponent(latexCode)}`;
     
     const response = await fetch(latexOnlineUrl);
 

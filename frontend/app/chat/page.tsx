@@ -3,16 +3,19 @@
 import { useState, useEffect, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Send, ArrowLeft, Sparkles, Trash2, FileText, Clock, MessageSquare, ChevronRight, ChevronDown, Settings2, RotateCcw, Cpu, Save, Check } from 'lucide-react'
+import { Send, ArrowLeft, Sparkles, Trash2, FileText, Clock, MessageSquare, ChevronRight, ChevronDown, Settings2, RotateCcw, Cpu, Save, Check, Menu } from 'lucide-react'
 import ChatMessage from '@/components/ChatMessage'
 import LaTeXEditor from '@/components/LaTeXEditor'
 import ThemeToggle from '@/components/ThemeToggle'
 import ModelProviderButtons from '@/components/ModelProviderButtons'
+import HistorySidebar from '@/components/HistorySidebar'
 import { api } from '@/lib/api'
 import { Resume, ChatMessage as ChatMsg, LLMProvider, ModelInfo, UserResponse } from '@/lib/types'
 import { extractCoverLetter, formatDate } from '@/lib/utils'
 import { supabase } from '@/lib/supabase'
 import { v4 as uuidv4 } from 'uuid'
+
+
 
 // Default LaTeX cover letter template
 const DEFAULT_LATEX_TEMPLATE = `\\documentclass[11pt,a4paper]{letter}
@@ -81,6 +84,9 @@ function ChatPageContent() {
   // Chat history state
   const [sessions, setSessions] = useState<ChatSession[]>([])
   const [loadingSessions, setLoadingSessions] = useState(false)
+  
+  // Mobile sidebar state
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   
   // Cover letter settings state
   const [showCoverLetterSettings, setShowCoverLetterSettings] = useState(false)
@@ -213,7 +219,24 @@ function ChatPageContent() {
         `${process.env.NEXT_PUBLIC_BACKEND_URL}/api/chat/history/${userName}/${resume.resume_id}`
       )
       const data = await response.json()
-      setSessions(data.sessions || [])
+      const loadedSessions = data.sessions || []
+      
+      // Check if current session is already in the loaded sessions
+      const currentSessionExists = loadedSessions.some(
+        (s: ChatSession) => s.chat_session === currentSession
+      )
+      
+      // If current session is not in the list and has no messages, add it
+      if (!currentSessionExists && messages.length === 0) {
+        const newSession: ChatSession = {
+          chat_session: currentSession,
+          created_at: new Date().toISOString(),
+          resume_id: resume.resume_id,
+        }
+        setSessions([newSession, ...loadedSessions])
+      } else {
+        setSessions(loadedSessions)
+      }
     } catch (error) {
       console.error('Error loading sessions:', error)
     } finally {
@@ -351,10 +374,20 @@ function ChatPageContent() {
   }
 
   const handleNewSession = () => {
-    setCurrentSession(uuidv4())
+    const newSessionId = uuidv4()
+    const newSession: ChatSession = {
+      chat_session: newSessionId,
+      created_at: new Date().toISOString(),
+      resume_id: resumeId || '',
+    }
+    
+    setCurrentSession(newSessionId)
     setMessages([])
     setCoverLetterText(null)
     setPdfBase64(null)
+    
+    // Add new session to the top of the sessions list immediately
+    setSessions(prev => [newSession, ...prev])
   }
 
   const handleLoadDefaultTemplate = () => {
@@ -482,12 +515,30 @@ function ChatPageContent() {
         </div>
       </aside>
 
+      {/* Mobile History Sidebar */}
+      <HistorySidebar
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        userName={userName}
+        currentResume={resume || undefined}
+        onSessionSelect={handleSessionSelect}
+        onNewSession={handleNewSession}
+        currentSession={currentSession}
+      />
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col">
         {/* Header */}
         <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 shadow-sm">
           <div className="px-6 py-4 flex items-center justify-between">
             <div className="flex items-center gap-4">
+              {/* Mobile menu button */}
+              <button
+                onClick={() => setIsSidebarOpen(true)}
+                className="lg:hidden p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+              >
+                <Menu className="w-5 h-5 text-slate-600 dark:text-slate-300" />
+              </button>
               <button
                 onClick={() => router.push('/')}
                 className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"

@@ -58,7 +58,10 @@ export async function POST(request: Request) {
     // If basic validation passes, try actual compilation with latex-online
     if (validationErrors.length === 0) {
       try {
-        const latexOnlineUrl = `http://latex-online:2700/compile?text=${encodeURIComponent(latexCode)}`;
+        const latexOnlineUrl = `${process.env.LATEX_ONLINE_URL}/compile?text=${encodeURIComponent(
+          latexCode
+        )}`;
+        // const latexOnlineUrl = `http://latex-online:2700/compile?text=${encodeURIComponent(latexCode)}`;
         const response = await fetch(latexOnlineUrl, {
           method: 'GET',
           signal: AbortSignal.timeout(10000), // 10 second timeout for validation

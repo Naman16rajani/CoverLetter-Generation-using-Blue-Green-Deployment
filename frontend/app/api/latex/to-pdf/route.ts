@@ -13,7 +13,10 @@ export async function POST(request: Request) {
 
     // Call the latex-online service
     // Using the service name 'latex-online' defined in docker-compose
-    const latexOnlineUrl = `http://latex-online:2700/compile?text=${encodeURIComponent(latexCode)}&download=${filename}.pdf`;
+    const latexOnlineUrl = `${process.env.LATEX_ONLINE_URL}/compile?text=${encodeURIComponent(
+      latexCode
+    )}&download=${filename}.pdf`;
+    // const latexOnlineUrl = `http://latex-online:2700/compile?text=${encodeURIComponent(latexCode)}&download=${filename}.pdf`;
     
     const response = await fetch(latexOnlineUrl);
 

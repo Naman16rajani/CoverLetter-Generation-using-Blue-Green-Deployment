@@ -6,31 +6,31 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "upgrade": "npm i next@latest react@latest react-dom@latest eslint@latest eslint-config-next@latest lucide-react@latest framer-motion@latest jspdf@latest react-dropzone@latest uuid@latest @supabase/supabase-js@latest @supabase/auth-helpers-nextjs@latest"
   },
   "dependencies": {
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "next": "^14.2.0",
-    "@supabase/supabase-js": "^2.39.7",
-    "@supabase/auth-helpers-nextjs": "^0.10.0",
+    "@supabase/auth-helpers-nextjs": "^0.15.0",
+    "@supabase/supabase-js": "^2.86",
+    "framer-motion": "^12.23.25",
     "jspdf": "^2.5.1",
-
-    "framer-motion": "^11.0.3",
-    "lucide-react": "^0.344.0",
-    "uuid": "^9.0.1",
-    "react-dropzone": "^14.2.3"
+    "lucide-react": "^0.555.0",
+    "next": "^16.0.6",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-dropzone": "^14.3.8",
+    "uuid": "^13.0.0"
   },
   "devDependencies": {
-    "typescript": "^5.3.3",
     "@types/node": "^20.11.5",
     "@types/react": "^18.2.48",
     "@types/react-dom": "^18.2.18",
     "@types/uuid": "^9.0.7",
-    "tailwindcss": "^3.4.1",
-    "postcss": "^8.4.33",
     "autoprefixer": "^10.4.17",
-    "eslint": "^8.56.0",
-    "eslint-config-next": "^14.2.0"
+    "eslint": "^9.39.1",
+    "eslint-config-next": "^16.0.6",
+    "postcss": "^8.4.33",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5.9"
   }
 }
