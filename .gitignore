@@ -9,6 +9,9 @@ env/
 ENV/
 .venv
 
+.github/
+.master-deployment-config
+
 # Node
 node_modules/
 .next/
