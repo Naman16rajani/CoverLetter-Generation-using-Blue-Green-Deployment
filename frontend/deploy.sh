@@ -140,12 +140,22 @@ OPTIONS:
     -v, --verbose           Enable verbose logging
     -d, --dry-run           Show what would be deployed without executing
     -e, --env-file FILE     Path to .env file (default: .env in script directory)
+    --step N                Start from step N (1-6), resumes from saved config
+
+STEPS:
+    1. Create ECR repository and build Docker image
+    2. Create VPC infrastructure and ALB
+    3. Create IAM roles
+    4. Set up ECS cluster and service
+    5. Configure CodeDeploy for blue-green
+    6. Create CloudWatch alarms
 
 EXAMPLES:
     $0                                  # Deploy with default settings
     $0 -r us-west-2 -p my-frontend     # Deploy to specific region
     $0 --skip-build                     # Deploy without rebuilding Docker image
     $0 --dry-run                        # Preview deployment without executing
+    $0 --step=4                         # Resume from step 4 (ECS setup)
 
 PREREQUISITES:
     - AWS CLI v2 installed and configured
@@ -165,6 +175,7 @@ SKIP_BUILD=false
 VERBOSE=false
 DRY_RUN=false
 ENV_FILE="${SCRIPT_DIR}/.env"
+START_STEP=1
 
 # =============================================================================
 # PARSE COMMAND LINE ARGUMENTS
@@ -199,6 +210,14 @@ while [[ $# -gt 0 ]]; do
             ENV_FILE="$2"
             shift 2
             ;;
+        --step=*)
+            START_STEP="${1#*=}"
+            shift
+            ;;
+        --step)
+            START_STEP="$2"
+            shift 2
+            ;;
         *)
             error "Unknown option: $1"
             show_help
@@ -206,6 +225,12 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+# Validate START_STEP
+if ! [[ "$START_STEP" =~ ^[1-6]$ ]]; then
+    error "Invalid step: $START_STEP. Must be between 1 and 6."
+    exit 1
+fi
 
 # =============================================================================
 # INITIALIZE LOGGING
@@ -215,6 +240,24 @@ echo "=== Deployment started at $(date) ===" > "$LOG_FILE"
 echo "=== Error log for deployment started at $(date) ===" > "$ERROR_LOG"
 
 log "Starting Next.js Frontend Blue-Green Deployment..."
+
+# =============================================================================
+# LOAD SAVED DEPLOYMENT CONFIG (for resuming from a step)
+# =============================================================================
+load_deployment_config() {
+    local config_file="${SCRIPT_DIR}/.deployment-config"
+    
+    if [[ -f "$config_file" ]]; then
+        log "   Loading saved deployment configuration..."
+        set -a
+        source "$config_file"
+        set +a
+        log "   ✅ Loaded config: PROJECT_NAME=$PROJECT_NAME"
+        return 0
+    else
+        return 1
+    fi
+}
 
 # =============================================================================
 # LOAD ENVIRONMENT VARIABLES FROM .env FILE
@@ -421,8 +464,11 @@ create_ecr_and_build_frontend() {
         
         # Build the Docker image with all required build args
         # These environment variables are baked into the Next.js build
+        # NOTE: --platform linux/amd64 is required for ECS Fargate compatibility
+        # (Apple Silicon Macs build arm64 by default which ECS cannot run)
         cd "$SCRIPT_DIR"
         docker build \
+            --platform linux/amd64 \
             --build-arg NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-}" \
             --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}" \
             --build-arg NEXT_PUBLIC_BACKEND_URL="${NEXT_PUBLIC_BACKEND_URL:-}" \
@@ -822,12 +868,38 @@ create_ecs_cluster_and_service() {
     # Create CloudWatch Log Group
     # Stores container stdout/stderr for debugging
     # Retention set to 7 days to manage costs
+    # CRITICAL: This must exist before task definition is registered
     # ---------------------------------------------------------------------
     log "   Creating CloudWatch log group for container logs..."
-    aws logs create-log-group \
-        --log-group-name "/ecs/${ECS_SERVICE_NAME}" \
-        --retention-in-days 7 \
-        --tags Project=$PROJECT_NAME 2>/dev/null || true  # Ignore if exists
+    local log_group_name="/ecs/${ECS_SERVICE_NAME}"
+    
+    # Check if log group already exists
+    if aws logs describe-log-groups --log-group-name-prefix "$log_group_name" --query "logGroups[?logGroupName=='$log_group_name'].logGroupName" --output text | grep -q "$log_group_name"; then
+        log "   Log group $log_group_name already exists"
+    else
+        # Create the log group
+        aws logs create-log-group --log-group-name "$log_group_name" || {
+            error "Failed to create CloudWatch log group: $log_group_name"
+            exit 1
+        }
+        
+        # Set retention policy separately (create-log-group doesn't support --retention-in-days)
+        aws logs put-retention-policy --log-group-name "$log_group_name" --retention-in-days 7 || true
+        
+        # Tag the log group
+        aws logs tag-log-group --log-group-name "$log_group_name" --tags Project="$PROJECT_NAME" || true
+        
+        log "   ✅ Created log group: $log_group_name"
+    fi
+    
+    # Verify log group exists before proceeding
+    if ! aws logs describe-log-groups --log-group-name-prefix "$log_group_name" --query "logGroups[?logGroupName=='$log_group_name'].logGroupName" --output text | grep -q "$log_group_name"; then
+        error "CloudWatch log group $log_group_name was not created successfully"
+        exit 1
+    fi
+    
+    # Wait for log group to propagate
+    sleep 3
     
     # ---------------------------------------------------------------------
     # Create ECS Task Definition
@@ -1087,43 +1159,79 @@ wait_for_services() {
     # Wait a moment for ECS service to be fully registered
     sleep 10
     
-    # Retry the wait command with error handling
-    local max_attempts=3
+    # Poll for service stability instead of using wait command (which has JMESPath issues)
+    local max_attempts=30
     local attempt=1
     
     while [[ $attempt -le $max_attempts ]]; do
         log "   Checking service stability (attempt $attempt/$max_attempts)..."
         
-        if aws ecs wait services-stable \
+        # Get service status directly
+        local service_info
+        service_info=$(aws ecs describe-services \
             --cluster "$ECS_CLUSTER_NAME" \
-            --services "$ECS_SERVICE_NAME" 2>&1; then
-            log "✅ ECS service is stable and running"
+            --services "$ECS_SERVICE_NAME" \
+            --query 'services[0].{running:runningCount,desired:desiredCount,pending:pendingCount,status:status}' \
+            --output json 2>/dev/null) || true
+        
+        if [[ -z "$service_info" || "$service_info" == "null" ]]; then
+            warn "   Could not get service info, waiting..."
+            sleep 10
+            ((attempt++))
+            continue
+        fi
+        
+        local running_count=$(echo "$service_info" | jq -r '.running // 0')
+        local desired_count=$(echo "$service_info" | jq -r '.desired // 0')
+        local pending_count=$(echo "$service_info" | jq -r '.pending // 0')
+        local status=$(echo "$service_info" | jq -r '.status // "UNKNOWN"')
+        
+        log "   Status: $status | Running: $running_count/$desired_count | Pending: $pending_count"
+        
+        # Check if service is stable (running count matches desired and no pending)
+        if [[ "$status" == "ACTIVE" && "$running_count" -eq "$desired_count" && "$desired_count" -gt 0 && "$pending_count" -eq 0 ]]; then
+            log "✅ ECS service is stable and running ($running_count tasks)"
             return 0
         fi
         
-        if [[ $attempt -lt $max_attempts ]]; then
-            warn "   Service not stable yet, waiting 30 seconds..."
-            sleep 30
+        # Check for failed tasks
+        local failed_tasks
+        failed_tasks=$(aws ecs list-tasks \
+            --cluster "$ECS_CLUSTER_NAME" \
+            --service-name "$ECS_SERVICE_NAME" \
+            --desired-status STOPPED \
+            --query 'taskArns' --output json 2>/dev/null) || true
+        
+        if [[ -n "$failed_tasks" && "$failed_tasks" != "[]" && "$failed_tasks" != "null" ]]; then
+            local failed_count=$(echo "$failed_tasks" | jq 'length')
+            if [[ "$failed_count" -gt 0 ]]; then
+                warn "   Found $failed_count stopped task(s) - checking for errors..."
+                
+                # Get the most recent stopped task to check for errors
+                local task_arn=$(echo "$failed_tasks" | jq -r '.[0]')
+                if [[ -n "$task_arn" && "$task_arn" != "null" ]]; then
+                    local stop_reason
+                    stop_reason=$(aws ecs describe-tasks \
+                        --cluster "$ECS_CLUSTER_NAME" \
+                        --tasks "$task_arn" \
+                        --query 'tasks[0].stoppedReason' --output text 2>/dev/null) || true
+                    
+                    if [[ -n "$stop_reason" && "$stop_reason" != "None" ]]; then
+                        warn "   Task stopped reason: $stop_reason"
+                    fi
+                fi
+            fi
         fi
+        
+        sleep 10
         ((attempt++))
     done
     
-    # If wait fails, check service status manually
-    warn "   Wait command failed. Checking service status directly..."
-    local running_count
-    running_count=$(aws ecs describe-services \
-        --cluster "$ECS_CLUSTER_NAME" \
-        --services "$ECS_SERVICE_NAME" \
-        --query 'services[0].runningCount' --output text 2>/dev/null || echo "0")
+    warn "   Service did not stabilize after $max_attempts attempts"
+    warn "   The deployment may still be starting. Check ECS console for task status."
     
-    if [[ "$running_count" -gt 0 ]]; then
-        log "   Service has $running_count running task(s)"
-        log "✅ ECS service appears to be running"
-        return 0
-    else
-        warn "   Service may still be starting. Continuing anyway..."
-        return 0
-    fi
+    # Return success anyway to continue with health checks
+    return 0
 }
 
 # =============================================================================
@@ -1283,38 +1391,80 @@ main() {
     log "=== Starting Next.js Frontend Blue-Green Deployment ==="
     log "=== Following the 6-step deployment plan ==="
     
+    # If resuming from a later step, load saved config first
+    if [[ $START_STEP -gt 1 ]]; then
+        log "Resuming deployment from Step $START_STEP..."
+        if ! load_deployment_config; then
+            error "Cannot resume: No saved deployment config found at ${SCRIPT_DIR}/.deployment-config"
+            error "Please run a full deployment first (without --step) to create the config."
+            exit 1
+        fi
+    fi
+    
     # Load environment variables from .env file
     load_env_file
     
     # Verify all prerequisites are met
     check_prerequisites
     
-    # Setup environment variables and resource names
-    setup_environment
+    # Setup environment variables and resource names (only if starting from step 1)
+    if [[ $START_STEP -le 1 ]]; then
+        setup_environment
+    else
+        # Re-export from loaded config
+        export AWS_REGION AWS_ACCOUNT_ID PROJECT_NAME ECR_REPOSITORY ECR_URI
+        export ECS_CLUSTER_NAME ECS_SERVICE_NAME ALB_NAME CD_APP_NAME
+        export ECS_TASK_ROLE ECS_EXECUTION_ROLE CODEDEPLOY_ROLE
+        export DEFAULT_VPC_ID SUBNET_ID_1 SUBNET_ID_2 ALB_SG_ID ECS_SG_ID
+        export ALB_ARN TG_BLUE_ARN TG_GREEN_ARN LISTENER_ARN
+        log "   Using saved configuration: PROJECT_NAME=$PROJECT_NAME"
+    fi
     
     # STEP 1: Push Docker image to ECR
     # Creates ECR repository and builds/pushes Next.js Docker image
-    create_ecr_and_build_frontend
+    if [[ $START_STEP -le 1 ]]; then
+        create_ecr_and_build_frontend
+    else
+        log "   Skipping Step 1 (ECR + Docker build) - resuming from step $START_STEP"
+    fi
     
     # STEP 2: Create VPC infrastructure and ALB
     # Sets up security groups, ALB, and two target groups (blue/green)
-    create_vpc_infrastructure
+    if [[ $START_STEP -le 2 ]]; then
+        create_vpc_infrastructure
+    else
+        log "   Skipping Step 2 (VPC + ALB) - resuming from step $START_STEP"
+    fi
     
     # STEP 3: Create IAM roles
     # Creates ECSTaskExecutionRole, ECSTaskRole, and CodeDeployRole
-    create_iam_roles
+    if [[ $START_STEP -le 3 ]]; then
+        create_iam_roles
+    else
+        log "   Skipping Step 3 (IAM Roles) - resuming from step $START_STEP"
+    fi
     
     # STEP 4: Set up ECS cluster and service
     # Creates Fargate cluster, task definition, and service attached to blue TG
-    create_ecs_cluster_and_service
+    if [[ $START_STEP -le 4 ]]; then
+        create_ecs_cluster_and_service
+    else
+        log "   Skipping Step 4 (ECS Cluster + Service) - resuming from step $START_STEP"
+    fi
     
     # STEP 5: Configure CodeDeploy for ECS blue-green
     # Creates CodeDeploy application and deployment group with auto-rollback
-    create_codedeploy_application
+    if [[ $START_STEP -le 5 ]]; then
+        create_codedeploy_application
+    else
+        log "   Skipping Step 5 (CodeDeploy) - resuming from step $START_STEP"
+    fi
     
     # STEP 6: Create CloudWatch alarms for rollback triggers
     # Adds 5XX error rate and high latency alarms linked to SNS
-    create_cloudwatch_alarms
+    if [[ $START_STEP -le 6 ]]; then
+        create_cloudwatch_alarms
+    fi
     
     # Wait for ECS service to stabilize
     wait_for_services

@@ -46,7 +46,7 @@ export default function LoginPage() {
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-r from-violet-500 to-purple-600 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-violet-500/25">
             <Sparkles className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Welcome Back</h1>
+          <h1 className="text-3xl font-bold text-slate-900 dark:text-white mb-2">Welcome Back User</h1>
           <p className="text-slate-600 dark:text-slate-400">Sign in to your account</p>
         </div>
 

@@ -134,6 +134,7 @@ SKIP_BUILD=false
 WAIT_FOR_DEPLOYMENT=true
 DRY_RUN=false
 ROLLBACK=false
+VERBOSE=true
 
 # =============================================================================
 # PARSE COMMAND LINE ARGUMENTS

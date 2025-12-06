@@ -76,6 +76,44 @@ step() {
 }
 
 # =============================================================================
+# DOCKER PUSH WITH RETRY
+# Handles network failures (EOF, broken pipe) by retrying with exponential backoff
+# =============================================================================
+push_with_retry() {
+    local image="$1"
+    local max_retries=5
+    local retry_count=0
+    local wait_time=5
+    
+    while [[ $retry_count -lt $max_retries ]]; do
+        log "   Pushing $image (attempt $((retry_count + 1))/$max_retries)..."
+        
+        if docker push "$image" 2>&1; then
+            log "   ✅ Successfully pushed $image"
+            return 0
+        fi
+        
+        ((retry_count++))
+        
+        if [[ $retry_count -lt $max_retries ]]; then
+            warn "   Push failed (EOF/network error). Retrying in ${wait_time}s..."
+            sleep $wait_time
+            # Exponential backoff: 5s, 10s, 20s, 40s
+            wait_time=$((wait_time * 2))
+            
+            # Re-authenticate before retry (ECR tokens can expire)
+            log "   Re-authenticating with ECR... with code :  aws ecr get-login-password --region "$AWS_REGION" | \
+                docker login --username AWS --password-stdin "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com""
+            aws ecr get-login-password --region "$AWS_REGION" | \
+                docker login --username AWS --password-stdin "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+        fi
+    done
+    
+    error "Failed to push $image after $max_retries attempts"
+    return 1
+}
+
+# =============================================================================
 # ERROR HANDLING
 # =============================================================================
 
@@ -102,16 +140,27 @@ OPTIONS:
     -r, --region REGION     AWS region (default: from AWS CLI config)
     -p, --project PROJECT   Project name prefix (default: coverletter-backend)
     -t, --instance-type     EC2 instance type (default: t3.micro)
-    -k, --key-name NAME     EC2 key pair name for SSH access (optional)
     -s, --skip-build        Skip Docker image build
     -d, --dry-run           Show what would be deployed without executing
     -e, --env-file FILE     Path to .env file (default: .env)
+    --step N                Start from step N (1-8), resumes from saved config
+
+STEPS:
+    1. Create ECR repository and build Docker image
+    2. Create SSH key pair (auto-generated and saved locally)
+    3. Create security group (with SSH access)
+    4. Create IAM role for EC2
+    5. Find latest Amazon Linux 2023 AMI
+    6. Create EC2 user data script
+    7. Launch EC2 instance
+    8. Wait for backend to be ready
 
 EXAMPLES:
     $0                                  # Deploy with defaults
     $0 -r us-west-2                     # Deploy to specific region
     $0 -t t3.small -k my-keypair        # Use larger instance with SSH access
     $0 --dry-run                        # Preview deployment
+    $0 --step=3                         # Resume from step 3 (IAM role)
 
 EOF
 }
@@ -124,6 +173,7 @@ PROJECT_NAME=""
 SKIP_BUILD=false
 DRY_RUN=false
 KEY_NAME=""
+START_STEP=1
 
 # =============================================================================
 # PARSE COMMAND LINE ARGUMENTS
@@ -146,10 +196,6 @@ while [[ $# -gt 0 ]]; do
             INSTANCE_TYPE="$2"
             shift 2
             ;;
-        -k|--key-name)
-            KEY_NAME="$2"
-            shift 2
-            ;;
         -s|--skip-build)
             SKIP_BUILD=true
             shift
@@ -162,6 +208,14 @@ while [[ $# -gt 0 ]]; do
             ENV_FILE="$2"
             shift 2
             ;;
+        --step=*)
+            START_STEP="${1#*=}"
+            shift
+            ;;
+        --step)
+            START_STEP="$2"
+            shift 2
+            ;;
         *)
             error "Unknown option: $1"
             show_help
@@ -169,6 +223,12 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+# Validate START_STEP
+if ! [[ "$START_STEP" =~ ^[1-8]$ ]]; then
+    error "Invalid step: $START_STEP. Must be between 1 and 8."
+    exit 1
+fi
 
 # =============================================================================
 # INITIALIZE LOGGING
@@ -178,6 +238,24 @@ echo "=== Deployment started at $(date) ===" > "$LOG_FILE"
 echo "=== Error log started at $(date) ===" > "$ERROR_LOG"
 
 log "Starting FastAPI Backend EC2 Deployment..."
+
+# =============================================================================
+# LOAD SAVED DEPLOYMENT CONFIG (for resuming from a step)
+# =============================================================================
+load_deployment_config() {
+    local config_file="${SCRIPT_DIR}/.deployment-config"
+    
+    if [[ -f "$config_file" ]]; then
+        log "   Loading saved deployment configuration..."
+        set -a
+        source "$config_file"
+        set +a
+        log "   ✅ Loaded config: PROJECT_NAME=$PROJECT_NAME"
+        return 0
+    else
+        return 1
+    fi
+}
 
 # =============================================================================
 # LOAD ENVIRONMENT VARIABLES
@@ -321,17 +399,17 @@ create_ecr_and_build() {
         # Authenticate with ECR
         log "   Authenticating with ECR..."
         aws ecr get-login-password --region "$AWS_REGION" | \
-            docker login --username AWS --password-stdin "$ECR_URI"
+            docker login --username AWS --password-stdin "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
         
         # Build Docker image
         log "   Building Docker image (this may take a few minutes)..."
         cd "$SCRIPT_DIR"
         docker build --platform linux/amd64 -t "$ECR_URI:latest" -t "$ECR_URI:1.0.0" .
         
-        # Push to ECR
+        # Push to ECR with retry logic for network failures
         log "   Pushing image to ECR..."
-        docker push "$ECR_URI:latest"
-        docker push "$ECR_URI:1.0.0"
+        push_with_retry "$ECR_URI:latest"
+        push_with_retry "$ECR_URI:1.0.0"
         
         log "   ✅ Docker image pushed: $ECR_URI:latest"
     else
@@ -340,10 +418,63 @@ create_ecr_and_build() {
 }
 
 # =============================================================================
-# STEP 2: CREATE SECURITY GROUP
+# STEP 2: CREATE SSH KEY PAIR
+# =============================================================================
+create_ssh_key_pair() {
+    step "Step 2: Creating SSH key pair..."
+    
+    if [[ "$DRY_RUN" == "true" ]]; then
+        info "[DRY RUN] Would create SSH key pair: backend-key-${PROJECT_NAME##*-}"
+        return 0
+    fi
+    
+    # Generate key pair name based on project
+    export KEY_NAME="backend-key-${PROJECT_NAME##*-}"
+    export KEY_FILE="${SCRIPT_DIR}/${KEY_NAME}.pem"
+    
+    # Check if key pair already exists in AWS
+    if aws ec2 describe-key-pairs --key-names "$KEY_NAME" &>/dev/null; then
+        log "   Key pair already exists in AWS: $KEY_NAME"
+        if [[ -f "$KEY_FILE" ]]; then
+            log "   Local key file exists: $KEY_FILE"
+        else
+            warn "   Local key file missing! You may need to recreate the key pair."
+            warn "   Deleting existing key pair and creating new one..."
+            aws ec2 delete-key-pair --key-name "$KEY_NAME" 2>/dev/null || true
+            
+            # Create new key pair
+            log "   Creating new SSH key pair: $KEY_NAME"
+            aws ec2 create-key-pair \
+                --key-name "$KEY_NAME" \
+                --query 'KeyMaterial' \
+                --output text > "$KEY_FILE"
+            
+            chmod 400 "$KEY_FILE"
+            log "   ✅ SSH key saved to: $KEY_FILE"
+        fi
+    else
+        # Create new key pair
+        log "   Creating SSH key pair: $KEY_NAME"
+        aws ec2 create-key-pair \
+            --key-name "$KEY_NAME" \
+            --key-type rsa \
+            --query 'KeyMaterial' \
+            --output text > "$KEY_FILE"
+        
+        chmod 400 "$KEY_FILE"
+        log "   ✅ SSH key pair created and saved to: $KEY_FILE"
+    fi
+    
+    # Save to config
+    echo "KEY_NAME=$KEY_NAME" >> "${SCRIPT_DIR}/.deployment-config"
+    echo "KEY_FILE=$KEY_FILE" >> "${SCRIPT_DIR}/.deployment-config"
+}
+
+# =============================================================================
+# STEP 3: CREATE SECURITY GROUP
 # =============================================================================
 create_security_group() {
-    step "Step 2: Creating security group..."
+    step "Step 3: Creating security group..."
     
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY RUN] Would create security group: $SG_NAME"
@@ -386,13 +517,11 @@ create_security_group() {
             --group-id "$SG_ID" \
             --protocol tcp --port "$BACKEND_PORT" --cidr 0.0.0.0/0
         
-        # Allow SSH (optional, if key pair provided)
-        if [[ -n "$KEY_NAME" ]]; then
-            aws ec2 authorize-security-group-ingress \
-                --group-id "$SG_ID" \
-                --protocol tcp --port 22 --cidr 0.0.0.0/0
-            log "   SSH access enabled (port 22)"
-        fi
+        # Allow SSH access (key pair is always created now)
+        aws ec2 authorize-security-group-ingress \
+            --group-id "$SG_ID" \
+            --protocol tcp --port 22 --cidr 0.0.0.0/0
+        log "   SSH access enabled (port 22)"
         
         # Allow HTTPS (443) for future SSL
         aws ec2 authorize-security-group-ingress \
@@ -407,10 +536,10 @@ create_security_group() {
 }
 
 # =============================================================================
-# STEP 3: CREATE IAM ROLE FOR EC2
+# STEP 4: CREATE IAM ROLE FOR EC2
 # =============================================================================
 create_iam_role() {
-    step "Step 3: Creating IAM role for EC2..."
+    step "Step 4: Creating IAM role for EC2..."
     
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY RUN] Would create IAM role: $IAM_ROLE_NAME"
@@ -486,10 +615,10 @@ EOF
 }
 
 # =============================================================================
-# STEP 4: GET LATEST AMI
+# STEP 5: GET LATEST AMI
 # =============================================================================
 get_latest_ami() {
-    step "Step 4: Finding latest Amazon Linux 2023 AMI..."
+    step "Step 5: Finding latest Amazon Linux 2023 AMI..."
     
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY RUN] Would find latest Amazon Linux 2023 AMI"
@@ -516,10 +645,10 @@ get_latest_ami() {
 }
 
 # =============================================================================
-# STEP 5: CREATE USER DATA SCRIPT
+# STEP 6: CREATE USER DATA SCRIPT
 # =============================================================================
 create_user_data() {
-    step "Step 5: Creating EC2 user data script..."
+    step "Step 6: Creating EC2 user data script..."
     
     # Create user data script that will run on EC2 startup
     # This installs Docker, authenticates with ECR, and runs the container
@@ -597,10 +726,10 @@ EOF
 }
 
 # =============================================================================
-# STEP 6: LAUNCH EC2 INSTANCE
+# STEP 7: LAUNCH EC2 INSTANCE
 # =============================================================================
 launch_ec2_instance() {
-    step "Step 6: Launching EC2 instance..."
+    step "Step 7: Launching EC2 instance..."
     
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY RUN] Would launch EC2 instance: $EC2_NAME"
@@ -648,10 +777,8 @@ launch_ec2_instance() {
         --metadata-options "HttpTokens=required,HttpEndpoint=enabled"
     )
     
-    # Add key pair if specified
-    if [[ -n "$KEY_NAME" ]]; then
-        launch_args+=(--key-name "$KEY_NAME")
-    fi
+    # Add key pair (always created now)
+    launch_args+=(--key-name "$KEY_NAME")
     
     # Launch instance
     log "   Launching EC2 instance: $EC2_NAME"
@@ -699,10 +826,10 @@ EOF
 }
 
 # =============================================================================
-# STEP 7: WAIT FOR BACKEND TO BE READY
+# STEP 8: WAIT FOR BACKEND TO BE READY
 # =============================================================================
 wait_for_backend() {
-    step "Step 7: Waiting for backend to be ready..."
+    step "Step 8: Waiting for backend to be ready..."
     
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY RUN] Would wait for backend health check"
@@ -755,6 +882,7 @@ EC2 Instance:     $INSTANCE_ID
 Instance Type:    $INSTANCE_TYPE
 Security Group:   $SG_ID
 IAM Role:         $IAM_ROLE_NAME
+SSH Key Pair:     $KEY_NAME
 
 -------------------------------------------------------------------------------
                      ACCESS URLS
@@ -763,16 +891,8 @@ IAM Role:         $IAM_ROLE_NAME
 🌐 Backend API:    http://${PUBLIC_IP}:${BACKEND_PORT}
 📚 API Docs:       http://${PUBLIC_IP}:${BACKEND_PORT}/docs
 🔄 Redoc:          http://${PUBLIC_IP}:${BACKEND_PORT}/redoc
-EOF
 
-    if [[ -n "$KEY_NAME" ]]; then
-        cat << EOF
-
-🔐 SSH Access:     ssh -i ${KEY_NAME}.pem ec2-user@${PUBLIC_IP}
-EOF
-    fi
-
-    cat << EOF
+🔐 SSH Access:     ssh -i "${KEY_FILE}" ec2-user@${PUBLIC_IP}
 
 -------------------------------------------------------------------------------
                      UPDATING THE BACKEND
@@ -786,7 +906,7 @@ To deploy a new version:
    docker push $ECR_URI:latest
 
 2. SSH into EC2 and run update script:
-   ssh ec2-user@$PUBLIC_IP
+   ssh -i "${KEY_FILE}" ec2-user@$PUBLIC_IP
    ./update-backend.sh
 
 Or restart the instance to pull the latest image automatically.
@@ -831,14 +951,32 @@ main() {
     log "╚═══════════════════════════════════════════════════════════════════╝"
     log ""
     
+    # If resuming from a later step, load saved config first
+    if [[ $START_STEP -gt 1 ]]; then
+        log "Resuming deployment from Step $START_STEP..."
+        if ! load_deployment_config; then
+            error "Cannot resume: No saved deployment config found at ${SCRIPT_DIR}/.deployment-config"
+            error "Please run a full deployment first (without --step) to create the config."
+            exit 1
+        fi
+    fi
+    
     # Load environment
     load_env_file
     
     # Check prerequisites
     check_prerequisites
     
-    # Setup environment variables
-    setup_environment
+    # Setup environment variables (only if starting from step 1)
+    if [[ $START_STEP -le 1 ]]; then
+        setup_environment
+    else
+        # Re-export from loaded config
+        export AWS_REGION AWS_ACCOUNT_ID PROJECT_NAME ECR_REPOSITORY
+        export EC2_NAME SG_NAME IAM_ROLE_NAME IAM_INSTANCE_PROFILE
+        export ECR_URI VPC_ID SG_ID AMI_ID KEY_NAME KEY_FILE
+        log "   Using saved configuration: PROJECT_NAME=$PROJECT_NAME"
+    fi
     
     if [[ "$DRY_RUN" == "true" ]]; then
         log ""
@@ -849,25 +987,58 @@ main() {
     fi
     
     # Step 1: Create ECR and build Docker image
-    create_ecr_and_build
+    if [[ $START_STEP -le 1 ]]; then
+        create_ecr_and_build
+    else
+        log "   Skipping Step 1 (ECR + Docker build) - resuming from step $START_STEP"
+    fi
     
-    # Step 2: Create security group
-    create_security_group
+    # Step 2: Create SSH key pair
+    if [[ $START_STEP -le 2 ]]; then
+        create_ssh_key_pair
+    else
+        log "   Skipping Step 2 (SSH Key Pair) - resuming from step $START_STEP"
+    fi
     
-    # Step 3: Create IAM role
-    create_iam_role
+    # Step 3: Create security group
+    if [[ $START_STEP -le 3 ]]; then
+        create_security_group
+    else
+        log "   Skipping Step 3 (Security Group) - resuming from step $START_STEP"
+    fi
     
-    # Step 4: Get latest AMI
-    get_latest_ami
+    # Step 4: Create IAM role
+    if [[ $START_STEP -le 4 ]]; then
+        create_iam_role
+    else
+        log "   Skipping Step 4 (IAM Role) - resuming from step $START_STEP"
+    fi
     
-    # Step 5: Create user data script
-    create_user_data
+    # Step 5: Get latest AMI
+    if [[ $START_STEP -le 5 ]]; then
+        get_latest_ami
+    else
+        log "   Skipping Step 5 (AMI lookup) - resuming from step $START_STEP"
+    fi
     
-    # Step 6: Launch EC2 instance
-    launch_ec2_instance
+    # Step 6: Create user data script
+    if [[ $START_STEP -le 6 ]]; then
+        create_user_data
+    else
+        log "   Skipping Step 6 (User data) - resuming from step $START_STEP"
+    fi
     
-    # Step 7: Wait for backend to be ready
-    wait_for_backend
+    # Step 7: Launch EC2 instance
+    if [[ $START_STEP -le 7 ]]; then
+        launch_ec2_instance
+    else
+        log "   Skipping Step 7 (EC2 launch) - resuming from step $START_STEP"
+    fi
+    
+    # Step 8: Wait for backend to be ready
+    if [[ $START_STEP -le 8 ]]; then
+        wait_for_backend
+    fi
     
     # Display summary
     display_summary

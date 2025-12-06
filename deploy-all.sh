@@ -88,6 +88,10 @@ OPTIONS:
     --skip-build                Skip Docker builds (use existing images)
     --frontend-version VER      Version for frontend update (default: auto-increment)
     
+    RESUME OPTIONS:
+    --step N                    Resume from step N (passed to backend/frontend deploy.sh)
+                                Backend: 1-7, Frontend: 1-6
+    
     OTHER:
     -d, --dry-run               Preview without executing
     -k, --key-file FILE         SSH key for backend EC2 access
@@ -95,7 +99,9 @@ OPTIONS:
 EXAMPLES:
     $0                                      # Deploy everything
     $0 --backend-only                       # Deploy only backend
+    $0 --backend-only --step=3              # Resume backend from step 3
     $0 --frontend-only --backend-url http://1.2.3.4:8000
+    $0 --frontend-only --step=4             # Resume frontend from step 4
     $0 --update-frontend                    # Update frontend (blue-green)
     $0 --update-frontend --frontend-version 2.0.0
     $0 --update-backend                     # Update backend container
@@ -122,6 +128,7 @@ SKIP_BUILD=false
 DRY_RUN=false
 KEY_FILE=""
 FRONTEND_VERSION=""
+START_STEP=""
 
 # =============================================================================
 # PARSE ARGUMENTS
@@ -141,6 +148,8 @@ while [[ $# -gt 0 ]]; do
         --frontend-version) FRONTEND_VERSION="$2"; shift 2 ;;
         -k|--key-file) KEY_FILE="$2"; shift 2 ;;
         -d|--dry-run) DRY_RUN=true; shift ;;
+        --step=*) START_STEP="${1#*=}"; shift ;;
+        --step) START_STEP="$2"; shift 2 ;;
         *) error "Unknown option: $1"; show_help; exit 1 ;;
     esac
 done
@@ -331,6 +340,7 @@ deploy_backend() {
     local cmd="./deploy.sh -r $AWS_REGION"
     [[ "$SKIP_BUILD" == "true" ]] && cmd+=" --skip-build"
     [[ -n "$KEY_FILE" ]] && cmd+=" -k $KEY_FILE"
+    [[ -n "$START_STEP" ]] && cmd+=" --step=$START_STEP"
     
     chmod +x deploy.sh
     log "   Running: $cmd"
@@ -373,6 +383,7 @@ deploy_frontend() {
     # Build command
     local cmd="./deploy.sh -r $AWS_REGION"
     [[ "$SKIP_BUILD" == "true" ]] && cmd+=" --skip-build"
+    [[ -n "$START_STEP" ]] && cmd+=" --step=$START_STEP"
     
     chmod +x deploy.sh
     log "   Running: $cmd"

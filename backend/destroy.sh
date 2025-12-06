@@ -201,6 +201,7 @@ confirm_deletion() {
     echo "  Project:           ${PROJECT_NAME:-unknown}"
     echo ""
     echo "  🖥️  EC2 Instance:    ${INSTANCE_ID:-unknown}"
+    echo "  🔑 SSH Key Pair:    ${KEY_NAME:-unknown}"
     echo "  📦 ECR Repository:  ${ECR_REPOSITORY:-unknown}"
     echo "  🔒 Security Group:  ${SG_NAME:-unknown}"
     echo "  👤 IAM Role:        ${IAM_ROLE_NAME:-unknown}"
@@ -269,10 +270,55 @@ delete_ec2_instance() {
 }
 
 # =============================================================================
-# STEP 2: DELETE SECURITY GROUP
+# STEP 2: DELETE SSH KEY PAIR
+# =============================================================================
+delete_ssh_key_pair() {
+    step "Step 2: Deleting SSH key pair..."
+    
+    if [[ "$DRY_RUN" == "true" ]]; then
+        info "[DRY RUN] Would delete SSH key pair: ${KEY_NAME:-unknown}"
+        info "[DRY RUN] Would delete local key file: ${KEY_FILE:-unknown}"
+        return 0
+    fi
+    
+    local key_name="${KEY_NAME:-}"
+    local key_file="${KEY_FILE:-}"
+    
+    # Try to construct key name from project name if not set
+    if [[ -z "$key_name" && -n "${PROJECT_NAME:-}" ]]; then
+        key_name="backend-key-${PROJECT_NAME##*-}"
+    fi
+    
+    # Delete key pair from AWS
+    if [[ -n "$key_name" ]]; then
+        if aws ec2 describe-key-pairs --key-names "$key_name" &>/dev/null; then
+            aws ec2 delete-key-pair --key-name "$key_name" 2>/dev/null || true
+            deleted "SSH Key Pair: $key_name"
+        else
+            warn "SSH key pair not found in AWS: $key_name"
+        fi
+    else
+        warn "SSH key pair name not found in config"
+    fi
+    
+    # Delete local key file
+    if [[ -z "$key_file" && -n "$key_name" ]]; then
+        key_file="${SCRIPT_DIR}/${key_name}.pem"
+    fi
+    
+    if [[ -n "$key_file" && -f "$key_file" ]]; then
+        rm -f "$key_file"
+        deleted "Local key file: $key_file"
+    elif [[ -n "$key_file" ]]; then
+        warn "Local key file not found: $key_file"
+    fi
+}
+
+# =============================================================================
+# STEP 3: DELETE SECURITY GROUP
 # =============================================================================
 delete_security_group() {
-    step "Step 2: Deleting security group..."
+    step "Step 3: Deleting security group..."
     
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY RUN] Would delete security group: ${SG_ID:-unknown}"
@@ -313,10 +359,10 @@ delete_security_group() {
 }
 
 # =============================================================================
-# STEP 3: DELETE IAM ROLE AND INSTANCE PROFILE
+# STEP 4: DELETE IAM ROLE AND INSTANCE PROFILE
 # =============================================================================
 delete_iam_resources() {
-    step "Step 3: Deleting IAM role and instance profile..."
+    step "Step 4: Deleting IAM role and instance profile..."
     
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY RUN] Would delete IAM role: ${IAM_ROLE_NAME:-unknown}"
@@ -379,10 +425,10 @@ delete_iam_resources() {
 }
 
 # =============================================================================
-# STEP 4: DELETE ECR REPOSITORY
+# STEP 5: DELETE ECR REPOSITORY
 # =============================================================================
 delete_ecr_repository() {
-    step "Step 4: Deleting ECR repository..."
+    step "Step 5: Deleting ECR repository..."
     
     if [[ "$PRESERVE_ECR" == "true" ]]; then
         info "Preserving ECR repository as requested"
@@ -419,10 +465,10 @@ delete_ecr_repository() {
 }
 
 # =============================================================================
-# STEP 5: CLEAN UP LOCAL FILES
+# STEP 6: CLEAN UP LOCAL FILES
 # =============================================================================
 cleanup_local_files() {
-    step "Step 5: Cleaning up local files..."
+    step "Step 6: Cleaning up local files..."
     
     if [[ "$DRY_RUN" == "true" ]]; then
         info "[DRY RUN] Would delete local config files"
@@ -453,6 +499,7 @@ display_summary() {
     echo ""
     echo "Resources deleted:"
     echo "  ✅ EC2 Instance"
+    echo "  ✅ SSH Key Pair"
     echo "  ✅ Security Group"
     echo "  ✅ IAM Role and Instance Profile"
     if [[ "$PRESERVE_ECR" == "true" ]]; then
@@ -498,6 +545,7 @@ main() {
     
     # Delete resources in reverse order
     delete_ec2_instance
+    delete_ssh_key_pair
     delete_security_group
     delete_iam_resources
     delete_ecr_repository
